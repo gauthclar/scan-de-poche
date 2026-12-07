@@ -1,0 +1,34 @@
+﻿<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Photographiez, recadrez et exportez vos documents en PDF.">
+<title>Scan de poche</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main>
+<header><span class="logo" aria-hidden="true">▤</span><strong>Scan de poche</strong></header>
+<section id="home" class="hero">
+<div class="art" aria-hidden="true"><div class="paper"><i></i><i></i><i></i><i></i></div></div>
+<h1>Vos documents,<br>au carré.</h1>
+<p>Photographiez une feuille, corrigez les ombres et assemblez vos pages en un PDF.</p>
+<div class="controls"><label class="primary pick">Prendre une photo<input id="camera" type="file" accept="image/*" capture="environment"></label><label class="pick">Importer une image<input id="import" type="file" accept="image/*"></label></div>
+<small>Les photos sont traitées sur votre appareil.</small>
+</section>
+<section id="edit" hidden>
+<h1 id="step" tabindex="-1">Ajuster le cadre</h1>
+<p id="guide">Placez les quatre poignées sur les coins de la feuille.</p>
+<div id="stage"><canvas id="canvas"></canvas><div id="overlay"></div></div>
+<div class="controls" id="cropControls"><button class="primary" id="preview">Voir le résultat</button><button id="reset">Cadre entier</button><button id="cancel">Annuler</button></div>
+<div id="resultControls" hidden>
+<div class="filters"><label for="filter">Rendu</label><select id="filter"><option value="color">Couleur nettoyée</option><option value="mono">Noir et blanc</option><option value="original">Couleur d’origine</option></select></div>
+<div class="controls"><button class="primary" id="add">Ajouter au PDF</button><button id="back">Modifier le cadre</button></div>
+</div>
+</section>
+<p id="status" role="status"></p>
+<section id="pages" hidden><div class="pagehead"><h2>Pages du PDF <span id="count"></span></h2><button class="primary" id="download">Télécharger le PDF</button></div><ol id="list"></ol></section>
+</main>
+</body></html>

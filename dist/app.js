@@ -1,0 +1,211 @@
+﻿import {clamp, fullFrame, validFrame, detect, rectify, clean, makePdf} from './scan.js';
+
+const byId=id=>document.getElementById(id);
+const canvas=byId('canvas'), ctx=canvas.getContext('2d',{willReadFrequently:true});
+const overlay=byId('overlay'), status=byId('status'), filter=byId('filter');
+const pages=[];
+let photo, corners, corrected, busy=false;
+const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+svg.setAttribute('viewBox','0 0 1000 1000');
+svg.setAttribute('preserveAspectRatio','none');
+svg.setAttribute('aria-hidden','true');
+const shade=document.createElementNS(svg.namespaceURI,'path');
+shade.setAttribute('fill','#10292088');
+shade.setAttribute('fill-rule','evenodd');
+shade.setAttribute('stroke','#8cf0cd');
+shade.setAttribute('stroke-width','2');
+shade.setAttribute('vector-effect','non-scaling-stroke');
+svg.append(shade);
+overlay.append(svg);
+
+const labels=['supérieur gauche','supérieur droit','inférieur droit','inférieur gauche'];
+const handles=labels.map((label,i)=>{
+  const button=document.createElement('button');
+  button.className='handle';
+  button.setAttribute('aria-label','Coin '+label);
+  let pointer;
+  const position=event=>{
+    const rect=overlay.getBoundingClientRect();
+    corners[i]=[clamp((event.clientX-rect.left)/rect.width,0,1),clamp((event.clientY-rect.top)/rect.height,0,1)];
+    drawFrame();
+  };
+  button.onpointerdown=event=>{
+    if(pointer!==undefined || event.button!==0) return;
+    pointer=event.pointerId;
+    button.setPointerCapture(pointer);
+  };
+  button.onpointermove=event=>{if(pointer===event.pointerId) position(event);};
+  button.onlostpointercapture=()=>{pointer=undefined;};
+  button.onkeydown=event=>{
+    const moves={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+    if(!moves[event.key]) return;
+    event.preventDefault();
+    const step=event.shiftKey?.025:.005;
+    corners[i]=corners[i].map((value,k)=>clamp(value+moves[event.key][k]*step,0,1));
+    drawFrame();
+  };
+  overlay.append(button);
+  return button;
+});
+
+function drawFrame(){
+  const polygon=corners.map(([x,y])=>[x*1000,y*1000].join(' ')).join(' L ');
+  shade.setAttribute('d','M0 0H1000V1000H0Z M '+polygon+' Z');
+  corners.forEach(([x,y],i)=>{
+    handles[i].style.left=x*100+'%';
+    handles[i].style.top=y*100+'%';
+  });
+}
+
+function showCrop(){
+  byId('step').textContent='Ajuster le cadre';
+  byId('guide').textContent='Placez les quatre poignées sur les coins de la feuille.';
+  byId('edit').hidden=false;
+  byId('home').hidden=true;
+  byId('cropControls').hidden=false;
+  byId('resultControls').hidden=true;
+  overlay.hidden=false;
+  canvas.width=photo.width;
+  canvas.height=photo.height;
+  ctx.putImageData(photo,0,0);
+  drawFrame();
+  byId('step').focus();
+}
+
+async function load(file){
+  if(!file || busy) return;
+  busy=true;
+  status.textContent='Ouverture de la photo…';
+  const url=URL.createObjectURL(file);
+  try{
+    const img=new Image();
+    img.src=url;
+    await img.decode();
+    if(img.naturalWidth<2 || img.naturalHeight<2) throw new Error('Dimensions invalides');
+    const scale=Math.min(1,2200/Math.max(img.naturalWidth,img.naturalHeight));
+    const buffer=document.createElement('canvas'), context=buffer.getContext('2d',{willReadFrequently:true});
+    buffer.width=Math.max(2,Math.round(img.naturalWidth*scale));
+    buffer.height=Math.max(2,Math.round(img.naturalHeight*scale));
+    context.fillStyle='white';
+    context.fillRect(0,0,buffer.width,buffer.height);
+    context.drawImage(img,0,0,buffer.width,buffer.height);
+    photo=context.getImageData(0,0,buffer.width,buffer.height);
+    const sample=Math.min(1,240/Math.max(buffer.width,buffer.height));
+    buffer.width=Math.max(2,Math.round(buffer.width*sample));
+    buffer.height=Math.max(2,Math.round(buffer.height*sample));
+    context.fillStyle='white';
+    context.fillRect(0,0,buffer.width,buffer.height);
+    context.drawImage(img,0,0,buffer.width,buffer.height);
+    const found=detect(context.getImageData(0,0,buffer.width,buffer.height));
+    corners=found??fullFrame();
+    status.textContent=found?'':'Cadre à ajuster. La feuille est plus facile à détecter sur un fond sombre.';
+    showCrop();
+  }catch{
+    status.textContent='Cette image ne peut pas être ouverte. Essayez une nouvelle photo ou un fichier JPEG ou PNG.';
+  }finally{
+    URL.revokeObjectURL(url);
+    busy=false;
+  }
+}
+
+for(const id of ['camera','import']) byId(id).onchange=event=>{
+  const input=event.currentTarget;
+  const file=input.files[0];
+  input.value='';
+  load(file);
+};
+
+const paint=()=>{
+  const result=ctx.createImageData(corrected.width,corrected.height);
+  clean(corrected,result,filter.value);
+  ctx.putImageData(result,0,0);
+};
+
+function closeEditor(){
+  photo=corrected=null;
+  canvas.width=canvas.height=1;
+  byId('edit').hidden=true;
+  byId('home').hidden=false;
+  byId('camera').focus();
+}
+
+byId('preview').onclick=()=>{
+  if(!validFrame(corners)){
+    status.textContent='Les coins doivent former un cadre sans croisement.';
+    return;
+  }
+  status.textContent='';
+  try{
+    corrected=rectify(photo,corners,canvas);
+    filter.value='color';
+    paint();
+    overlay.hidden=true;
+    byId('cropControls').hidden=true;
+    byId('resultControls').hidden=false;
+    byId('step').textContent='Vérifier la page';
+    byId('guide').textContent='Choisissez le rendu le plus lisible.';
+    byId('step').focus();
+  }catch{
+    showCrop();
+    status.textContent='Le redressement a échoué. Ajustez les coins ou reprenez la photo.';
+  }
+};
+byId('reset').onclick=()=>{corners=fullFrame();drawFrame();status.textContent='';};
+byId('back').onclick=()=>{corrected=null;showCrop();};
+byId('cancel').onclick=()=>{status.textContent='';closeEditor();};
+filter.onchange=paint;
+
+function renderPages(){
+  byId('pages').hidden=!pages.length;
+  byId('count').textContent='('+pages.length+')';
+  byId('list').replaceChildren(...pages.map((page,i)=>{
+    const row=document.createElement('li');
+    const img=document.createElement('img');
+    img.src=page.url;
+    img.alt='';
+    const name=document.createElement('span');
+    name.textContent='Page '+(i+1);
+    const remove=document.createElement('button');
+    remove.textContent='Supprimer';
+    remove.setAttribute('aria-label','Supprimer la page '+(i+1));
+    remove.onclick=()=>{
+      URL.revokeObjectURL(page.url);
+      pages.splice(i,1);
+      renderPages();
+      status.textContent='Page supprimée.';
+      byId('camera').focus();
+    };
+    row.append(img,name,remove);
+    return row;
+  }));
+}
+
+byId('add').onclick=async()=>{
+  const buttons=[byId('add'),byId('back'),filter];
+  buttons.forEach(el=>{el.disabled=true;});
+  try{
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92));
+    if(!blob) throw new Error('JPEG indisponible');
+    const jpeg=new Uint8Array(await blob.arrayBuffer());
+    pages.push({width:canvas.width,height:canvas.height,jpeg,url:URL.createObjectURL(blob)});
+    renderPages();
+    closeEditor();
+    status.textContent='Page ajoutée. Vous pouvez en prendre une autre ou télécharger le PDF.';
+  }catch{
+    status.textContent='Impossible d’ajouter la page. Réessayez.';
+  }finally{
+    buttons.forEach(el=>{el.disabled=false;});
+  }
+};
+
+byId('download').onclick=()=>{
+  if(!pages.length) return;
+  const url=URL.createObjectURL(makePdf(pages));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download='scan-'+new Date().toISOString().slice(0,10)+'.pdf';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+};
