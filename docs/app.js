@@ -151,8 +151,15 @@ byId('preview').onclick=()=>{
   }
 };
 byId('reset').onclick=()=>{corners=fullFrame();drawFrame();status.textContent='';};
-byId('back').onclick=()=>{corrected=null;showCrop();};
-byId('cancel').onclick=()=>{status.textContent='';closeEditor();};
+byId('back').onclick=()=>{
+  status.textContent='';
+  if(byId('resultControls').hidden){
+    closeEditor();
+    return;
+  }
+  corrected=null;
+  showCrop();
+};
 filter.onchange=paint;
 
 function renderPages(){

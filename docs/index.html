@@ -19,13 +19,14 @@
 <small>Les photos sont traitées sur votre appareil.</small>
 </section>
 <section id="edit" hidden>
+<button id="back" class="back" type="button">Retour</button>
 <h1 id="step" tabindex="-1">Ajuster le cadre</h1>
 <p id="guide">Placez les quatre poignées sur les coins de la feuille.</p>
 <div id="stage"><canvas id="canvas"></canvas><div id="overlay"></div></div>
-<div class="controls" id="cropControls"><button class="primary" id="preview">Voir le résultat</button><button id="reset">Cadre entier</button><button id="cancel">Annuler</button></div>
+<div class="controls" id="cropControls"><button class="primary" id="preview">Voir le résultat</button><button id="reset">Cadre entier</button></div>
 <div id="resultControls" hidden>
 <div class="filters"><label for="filter">Rendu</label><select id="filter"><option value="color">Couleur nettoyée</option><option value="mono">Noir et blanc</option><option value="original">Couleur d’origine</option></select></div>
-<div class="controls"><button class="primary" id="add">Ajouter au PDF</button><button id="back">Modifier le cadre</button></div>
+<div class="controls"><button class="primary" id="add">Ajouter au PDF</button></div>
 </div>
 </section>
 <p id="status" role="status"></p>
