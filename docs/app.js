@@ -1,9 +1,11 @@
-﻿import {clamp, fullFrame, validFrame, detect, rectify, clean, makePdf} from './scan.js';
+﻿import {clamp, fullFrame, validFrame, detect, rectify, estimateLighting, clean, makePdf} from './scan.js';
 
 const byId=id=>document.getElementById(id);
 const canvas=byId('canvas'), ctx=canvas.getContext('2d',{willReadFrequently:true});
 const overlay=byId('overlay'), status=byId('status'), filter=byId('filter');
 const pages=[];
+const strength=byId('strength'), compare=byId('compare');
+let lighting, rendered, comparing=false, paintFrame=0;
 const loupe=byId('loupe'), zoomCanvas=byId('zoomCanvas');
 const zoomContext=zoomCanvas.getContext('2d');
 let activePointer=null;
@@ -151,15 +153,25 @@ for(const id of ['camera','import']) byId(id).onchange=event=>{
   load(file);
 };
 
-const paint=()=>{
-  const result=ctx.createImageData(corrected.width,corrected.height);
-  clean(corrected,result,filter.value);
-  ctx.putImageData(result,0,0);
-};
+function paint(){
+  cancelAnimationFrame(paintFrame);
+  if(!corrected) return;
+  const amount=Number(strength.value);
+  byId('strengthValue').value=amount+' %';
+  byId('lightingControls').hidden=filter.value==='original';
+  compare.setAttribute('aria-pressed',String(comparing));
+  compare.textContent=comparing?'Voir la correction':'Voir l’original';
+  if(comparing || filter.value==='original'){
+    ctx.putImageData(corrected,0,0);
+    return;
+  }
+  clean(corrected,rendered,filter.value,amount/100,lighting);
+  ctx.putImageData(rendered,0,0);
+}
 
 function closeEditor(){
   loupe.hidden=true;
-  photo=corrected=null;
+  photo=corrected=rendered=lighting=null;
   canvas.width=canvas.height=1;
   byId('edit').hidden=true;
   byId('home').hidden=false;
@@ -174,6 +186,10 @@ byId('preview').onclick=()=>{
   status.textContent='';
   try{
     corrected=rectify(photo,corners,canvas);
+    lighting=estimateLighting(corrected);
+    rendered=ctx.createImageData(corrected.width,corrected.height);
+    comparing=false;
+    strength.value=85;
     filter.value='color';
     paint();
     loupe.hidden=true;
@@ -200,10 +216,22 @@ byId('back').onclick=()=>{
     closeEditor();
     return;
   }
-  corrected=null;
+  corrected=rendered=lighting=null;
   showCrop();
 };
-filter.onchange=paint;
+filter.onchange=()=>{
+  comparing=false;
+  paint();
+};
+strength.oninput=()=>{
+  comparing=false;
+  cancelAnimationFrame(paintFrame);
+  paintFrame=requestAnimationFrame(paint);
+};
+compare.onclick=()=>{
+  comparing=!comparing;
+  paint();
+};
 
 function renderPages(focusIndex, focusAction){
   byId('pages').hidden=!pages.length;
@@ -252,9 +280,11 @@ function renderPages(focusIndex, focusAction){
 }
 
 byId('add').onclick=async()=>{
-  const buttons=[byId('add'),byId('back'),byId('homeButton'),filter];
+  const buttons=[byId('add'),byId('back'),byId('homeButton'),filter,strength,compare];
   buttons.forEach(el=>{el.disabled=true;});
   try{
+    comparing=false;
+    paint();
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92));
     if(!blob) throw new Error('JPEG indisponible');
     const jpeg=new Uint8Array(await blob.arrayBuffer());

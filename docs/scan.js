@@ -85,10 +85,8 @@ export function rectify(source, corners, output) {
   return result;
 }
 
-export function clean(source, target, mode) {
-  if(mode==='original'){target.data.set(source.data);return;}
-  const {width:w,height:h,data}=source;
-  const step=Math.max(8,Math.round(Math.min(w,h)/32));
+export function estimateLighting({width:w,height:h,data}) {
+  const step=Math.max(8,Math.round(Math.min(w,h)/64));
   const cols=Math.ceil(w/step), rows=Math.ceil(h/step);
   const levels=new Float32Array(cols*rows);
   const hist=new Uint32Array(256);
@@ -103,19 +101,46 @@ export function clean(source, target, mode) {
       }
     }
     let level=255, seen=hist[255];
-    while(level>0 && seen<count*.18) seen+=hist[--level];
-    levels[ty*cols+tx]=Math.max(45,level);
+    while(level>0 && seen<count*.25) seen+=hist[--level];
+    levels[ty*cols+tx]=Math.max(72,level);
   }
+  return {step,cols,rows,levels};
+}
+
+export function clean(source, target, mode, strength, lighting) {
+  if(mode==='original' || (mode==='color' && strength===0)){
+    target.data.set(source.data);
+    return;
+  }
+  const {width:w,height:h,data}=source;
+  const {step,cols,rows,levels}=lighting;
   for(let y=0;y<h;y++){
     const ty=clamp(y/step-.5,0,rows-1), y0=Math.floor(ty), y1=Math.min(rows-1,y0+1), fy=ty-y0;
     for(let x=0;x<w;x++){
       const tx=clamp(x/step-.5,0,cols-1), x0=Math.floor(tx), x1=Math.min(cols-1,x0+1), fx=tx-x0;
-      const top=levels[y0*cols+x0]*(1-fx)+levels[y0*cols+x1]*fx;
-      const bottom=levels[y1*cols+x0]*(1-fx)+levels[y1*cols+x1]*fx;
-      const gain=250/(top*(1-fy)+bottom*fy);
       const i=(y*w+x)*4;
       const gray=(77*data[i]+150*data[i+1]+29*data[i+2])/256;
-      for(let c=0;c<3;c++) target.data[i+c]=mode==='mono'?(gray*gain>177?255:0):data[i+c]*gain;
+      const a=levels[y0*cols+x0], b=levels[y0*cols+x1];
+      const c=levels[y1*cols+x0], d=levels[y1*cols+x1];
+      const top=a*(1-fx)+b*fx, bottom=c*(1-fx)+d*fx;
+      let background=top*(1-fy)+bottom*fy;
+      // Use the nearby darker paper estimate on the shaded side of a sharp edge.
+      const dark=Math.min(a,b,c,d);
+      const edge=clamp((background-dark-16)/55,0,1);
+      const nearPaper=clamp(1-Math.abs(gray-dark)/24,0,1);
+      background+=(dark-background)*edge*nearPaper;
+      const gain=Math.max(1,248/background);
+      if(mode==='mono'){
+        const value=gray*(1+(gain-1)*strength)>170?255:0;
+        target.data[i]=target.data[i+1]=target.data[i+2]=value;
+      }else{
+        // Lift paper tones more than dark ink, and scale RGB together to retain color.
+        const tone=clamp((gray/background-.25)/.55,0,1);
+        const scale=1+(gain-1)*strength*(.18+.82*tone);
+        target.data[i]=data[i]*scale;
+        target.data[i+1]=data[i+1]*scale;
+        target.data[i+2]=data[i+2]*scale;
+      }
       target.data[i+3]=255;
     }
   }

@@ -26,6 +26,11 @@
 <div class="controls" id="cropControls"><button class="primary" id="preview">Voir le résultat</button><button id="reset">Cadre entier</button></div>
 <div id="resultControls" hidden>
 <div class="filters"><label for="filter">Rendu</label><select id="filter"><option value="color">Couleur nettoyée</option><option value="mono">Noir et blanc</option><option value="original">Couleur d’origine</option></select></div>
+<div class="lighting" id="lightingControls">
+<div class="light-label"><label for="strength">Correction des ombres</label><output id="strengthValue" for="strength">85 %</output></div>
+<input id="strength" type="range" min="0" max="100" step="5" value="85">
+<button id="compare" type="button" aria-pressed="false">Voir l’original</button>
+</div>
 <div class="controls"><button class="primary" id="add">Ajouter au PDF</button></div>
 </div>
 </section>

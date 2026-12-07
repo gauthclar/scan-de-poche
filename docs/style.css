@@ -29,3 +29,9 @@ button,.pick{cursor:pointer;font-weight:650}.primary{color:white;background:var(
 .page-actions button{padding-inline:8px;font-size:.875rem}
 .page-actions button:disabled{opacity:.55;cursor:default}
 @media(max-width:540px){#list li{grid-template-columns:42px minmax(0,1fr)}.page-actions{grid-column:1/-1}}
+
+.lighting{display:grid;gap:8px;margin-bottom:16px;padding:12px 14px;border:1px solid var(--line);border-radius:11px}
+.light-label{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#strength{width:100%;margin:0;min-height:44px;accent-color:var(--green)}
+#compare{justify-self:start}
+#compare[aria-pressed="true"]{background:var(--paper);border-color:var(--green)}
