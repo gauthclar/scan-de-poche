@@ -4,10 +4,10 @@ Application web mobile pour photographier un document, le redresser, atténuer l
 
 ## Utilisation
 
-Servez le dossier dist en HTTPS pour l'ouvrir sur un téléphone. Pour un essai sur votre ordinateur, lancez cette commande depuis le dépôt, puis ouvrez http://localhost:8000.
+Servez le dossier docs en HTTPS pour l'ouvrir sur un téléphone. Pour un essai sur votre ordinateur, lancez cette commande depuis le dépôt, puis ouvrez http://localhost:8000.
 
 ```sh
-python -m http.server 8000 --directory dist
+python -m http.server 8000 --directory docs
 ```
 
 Prenez une photo ou importez une image. Ajustez le cadre si nécessaire, choisissez un rendu, puis ajoutez la page au PDF. Recommencez pour les pages suivantes avant de télécharger le fichier.
