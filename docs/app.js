@@ -4,6 +4,9 @@ const byId=id=>document.getElementById(id);
 const canvas=byId('canvas'), ctx=canvas.getContext('2d',{willReadFrequently:true});
 const overlay=byId('overlay'), status=byId('status'), filter=byId('filter');
 const pages=[];
+const loupe=byId('loupe'), zoomCanvas=byId('zoomCanvas');
+const zoomContext=zoomCanvas.getContext('2d');
+let activePointer=null;
 let photo, corners, corrected, busy=false;
 const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
 svg.setAttribute('viewBox','0 0 1000 1000');
@@ -23,19 +26,35 @@ const handles=labels.map((label,i)=>{
   const button=document.createElement('button');
   button.className='handle';
   button.setAttribute('aria-label','Coin '+label);
-  let pointer;
-  const position=event=>{
-    const rect=overlay.getBoundingClientRect();
-    corners[i]=[clamp((event.clientX-rect.left)/rect.width,0,1),clamp((event.clientY-rect.top)/rect.height,0,1)];
-    drawFrame();
-  };
+  let grabOffset;
   button.onpointerdown=event=>{
-    if(pointer!==undefined || event.button!==0) return;
-    pointer=event.pointerId;
-    button.setPointerCapture(pointer);
+    if(activePointer!==null || event.button!==0) return;
+    const rect=overlay.getBoundingClientRect();
+    const [x,y]=corners[i];
+    grabOffset=[event.clientX-(rect.left+x*rect.width),event.clientY-(rect.top+y*rect.height)];
+    button.setPointerCapture(event.pointerId);
+    activePointer=event.pointerId;
+    drawLoupe(event,corners[i],rect);
   };
-  button.onpointermove=event=>{if(pointer===event.pointerId) position(event);};
-  button.onlostpointercapture=()=>{pointer=undefined;};
+  button.onpointermove=event=>{
+    if(!grabOffset || activePointer!==event.pointerId) return;
+    const rect=overlay.getBoundingClientRect();
+    corners[i]=[
+      clamp((event.clientX-grabOffset[0]-rect.left)/rect.width,0,1),
+      clamp((event.clientY-grabOffset[1]-rect.top)/rect.height,0,1)
+    ];
+    drawFrame();
+    drawLoupe(event,corners[i],rect);
+  };
+  const endDrag=event=>{
+    if(!grabOffset || activePointer!==event.pointerId) return;
+    grabOffset=null;
+    activePointer=null;
+    loupe.hidden=true;
+  };
+  button.onpointerup=endDrag;
+  button.onpointercancel=endDrag;
+  button.onlostpointercapture=endDrag;
   button.onkeydown=event=>{
     const moves={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
     if(!moves[event.key]) return;
@@ -47,6 +66,23 @@ const handles=labels.map((label,i)=>{
   overlay.append(button);
   return button;
 });
+
+function drawLoupe(event, [x,y], rect){
+  loupe.hidden=false;
+  const size=loupe.offsetWidth, gap=28;
+  const left=clamp(event.clientX-size/2,8,Math.max(8,window.innerWidth-size-8));
+  const above=event.clientY-size-gap;
+  const top=above>=8?above:event.clientY+gap;
+  loupe.style.left=left+'px';
+  loupe.style.top=clamp(top,8,Math.max(8,window.innerHeight-size-8))+'px';
+
+  const target=zoomCanvas.width;
+  const width=canvas.width*size/(rect.width*3);
+  const height=canvas.height*size/(rect.height*3);
+  zoomContext.fillStyle='#172b27';
+  zoomContext.fillRect(0,0,target,target);
+  zoomContext.drawImage(canvas,x*canvas.width-width/2,y*canvas.height-height/2,width,height,0,0,target,target);
+}
 
 function drawFrame(){
   const polygon=corners.map(([x,y])=>[x*1000,y*1000].join(' ')).join(' L ');
@@ -122,6 +158,7 @@ const paint=()=>{
 };
 
 function closeEditor(){
+  loupe.hidden=true;
   photo=corrected=null;
   canvas.width=canvas.height=1;
   byId('edit').hidden=true;
@@ -139,6 +176,7 @@ byId('preview').onclick=()=>{
     corrected=rectify(photo,corners,canvas);
     filter.value='color';
     paint();
+    loupe.hidden=true;
     overlay.hidden=true;
     byId('cropControls').hidden=true;
     byId('resultControls').hidden=false;
@@ -167,9 +205,10 @@ byId('back').onclick=()=>{
 };
 filter.onchange=paint;
 
-function renderPages(){
+function renderPages(focusIndex, focusAction){
   byId('pages').hidden=!pages.length;
   byId('count').textContent='('+pages.length+')';
+  let nextFocus;
   byId('list').replaceChildren(...pages.map((page,i)=>{
     const row=document.createElement('li');
     const img=document.createElement('img');
@@ -187,9 +226,29 @@ function renderPages(){
       status.textContent='Page supprimée.';
       byId('camera').focus();
     };
-    row.append(img,name,remove);
+    const actions=document.createElement('div');
+    actions.className='page-actions';
+    for(const [delta,label] of [[-1,'Monter'],[1,'Descendre']]){
+      const move=document.createElement('button');
+      move.textContent=label;
+      move.setAttribute('aria-label',label+' la page '+(i+1));
+      const destination=i+delta;
+      move.disabled=destination<0 || destination>=pages.length;
+      move.onclick=()=>{
+        if(move.disabled) return;
+        pages.splice(i,1);
+        pages.splice(destination,0,page);
+        renderPages(destination,label);
+        status.textContent='Page '+(i+1)+' déplacée en position '+(destination+1)+'.';
+      };
+      if(i===focusIndex && !move.disabled && (!nextFocus || label===focusAction)) nextFocus=move;
+      actions.append(move);
+    }
+    actions.append(remove);
+    row.append(img,name,actions);
     return row;
   }));
+  nextFocus?.focus();
 }
 
 byId('add').onclick=async()=>{
