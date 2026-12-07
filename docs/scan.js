@@ -102,9 +102,21 @@ export function estimateLighting({width:w,height:h,data}) {
     }
     let level=255, seen=hist[255];
     while(level>0 && seen<count*.25) seen+=hist[--level];
-    levels[ty*cols+tx]=Math.max(72,level);
+    levels[ty*cols+tx]=Math.max(48,level);
   }
-  return {step,cols,rows,levels};
+  // Tiles across a shadow boundary can contain mostly lit paper. Keep a nearby
+  // dark-paper estimate so the boundary can be corrected on its shaded side.
+  const darkLevels=new Float32Array(levels.length);
+  for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
+    let dark=levels[y*cols+x];
+    for(let ty=Math.max(0,y-1);ty<=Math.min(rows-1,y+1);ty++){
+      for(let tx=Math.max(0,x-1);tx<=Math.min(cols-1,x+1);tx++){
+        dark=Math.min(dark,levels[ty*cols+tx]);
+      }
+    }
+    darkLevels[y*cols+x]=dark;
+  }
+  return {step,cols,rows,levels,darkLevels};
 }
 
 export function clean(source, target, mode, strength, lighting) {
@@ -113,22 +125,35 @@ export function clean(source, target, mode, strength, lighting) {
     return;
   }
   const {width:w,height:h,data}=source;
-  const {step,cols,rows,levels}=lighting;
+  const {step,cols,rows,levels,darkLevels}=lighting;
+  const luminance=(i)=>(77*data[i]+150*data[i+1]+29*data[i+2])/256;
+  const radius=Math.max(3,Math.round(step/2));
   for(let y=0;y<h;y++){
     const ty=clamp(y/step-.5,0,rows-1), y0=Math.floor(ty), y1=Math.min(rows-1,y0+1), fy=ty-y0;
     for(let x=0;x<w;x++){
       const tx=clamp(x/step-.5,0,cols-1), x0=Math.floor(tx), x1=Math.min(cols-1,x0+1), fx=tx-x0;
       const i=(y*w+x)*4;
-      const gray=(77*data[i]+150*data[i+1]+29*data[i+2])/256;
-      const a=levels[y0*cols+x0], b=levels[y0*cols+x1];
-      const c=levels[y1*cols+x0], d=levels[y1*cols+x1];
-      const top=a*(1-fx)+b*fx, bottom=c*(1-fx)+d*fx;
+      const gray=luminance(i);
+      const i00=y0*cols+x0, i01=y0*cols+x1;
+      const i10=y1*cols+x0, i11=y1*cols+x1;
+      const top=levels[i00]*(1-fx)+levels[i01]*fx;
+      const bottom=levels[i10]*(1-fx)+levels[i11]*fx;
       let background=top*(1-fy)+bottom*fy;
-      // Use the nearby darker paper estimate on the shaded side of a sharp edge.
-      const dark=Math.min(a,b,c,d);
-      const edge=clamp((background-dark-16)/55,0,1);
-      const nearPaper=clamp(1-Math.abs(gray-dark)/24,0,1);
-      background+=(dark-background)*edge*nearPaper;
+      const dark=Math.min(darkLevels[i00],darkLevels[i01],darkLevels[i10],darkLevels[i11]);
+      const edge=clamp((background-dark-2)/6,0,1);
+      const nearPaper=clamp((36-Math.abs(gray-dark))/18,0,1);
+      if(edge && nearPaper){
+        // Keep narrow dark marks surrounded by lit paper from being lifted
+        // as if they were part of the shadow.
+        const left=luminance((y*w+Math.max(0,x-radius))*4);
+        const right=luminance((y*w+Math.min(w-1,x+radius))*4);
+        const above=luminance((Math.max(0,y-radius)*w+x)*4);
+        const below=luminance((Math.min(h-1,y+radius)*w+x)*4);
+        const surrounding=Math.max(Math.min(left,right),Math.min(above,below));
+        if(surrounding>gray+45) background=Math.max(background,surrounding);
+        else background+=(Math.max(dark-5,gray)-background)*edge*nearPaper;
+      }
+      background=Math.max(background,gray);
       const gain=Math.max(1,248/background);
       if(mode==='mono'){
         const value=gray*(1+(gain-1)*strength)>170?255:0;

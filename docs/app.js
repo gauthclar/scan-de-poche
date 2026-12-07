@@ -189,7 +189,7 @@ byId('preview').onclick=()=>{
     lighting=estimateLighting(corrected);
     rendered=ctx.createImageData(corrected.width,corrected.height);
     comparing=false;
-    strength.value=85;
+    strength.value=strength.defaultValue;
     filter.value='color';
     paint();
     loupe.hidden=true;
