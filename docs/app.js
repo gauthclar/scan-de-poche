@@ -151,6 +151,11 @@ byId('preview').onclick=()=>{
   }
 };
 byId('reset').onclick=()=>{corners=fullFrame();drawFrame();status.textContent='';};
+byId('homeButton').onclick=()=>{
+  if(byId('edit').hidden) return;
+  status.textContent='';
+  closeEditor();
+};
 byId('back').onclick=()=>{
   status.textContent='';
   if(byId('resultControls').hidden){
@@ -188,7 +193,7 @@ function renderPages(){
 }
 
 byId('add').onclick=async()=>{
-  const buttons=[byId('add'),byId('back'),filter];
+  const buttons=[byId('add'),byId('back'),byId('homeButton'),filter];
   buttons.forEach(el=>{el.disabled=true;});
   try{
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92));

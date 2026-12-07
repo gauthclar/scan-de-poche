@@ -2,7 +2,8 @@
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--paper);color:var(--ink)}
 main{max-width:760px;margin:auto;padding:20px clamp(16px,5vw,36px) 48px}
-header{display:flex;align-items:center;gap:12px;padding:4px 0 20px;font-size:1.15rem}
+header{padding:4px 0 20px}
+.brand{display:inline-flex;align-items:center;gap:12px;padding:2px 0;border:0;background:transparent;font-size:1.15rem}
 .logo{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--green);color:white;font-size:1.4rem}
 section{padding:clamp(18px,5vw,36px);background:white;border:1px solid var(--line);border-radius:24px}
 .hero{text-align:center}.hero p{max-width:390px;margin:12px auto 22px}.hero .controls{justify-content:center}.hero small{display:block;color:#52675f;margin-top:18px}
